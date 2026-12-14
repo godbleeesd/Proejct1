@@ -41,6 +41,17 @@ docker build -t sbomfuzz .
 docker run --rm -v "$PWD:/data" sbomfuzz list examples/sample-bom.json
 ```
 
+### Сборка без Claude Code
+
+Для работы без Claude Code соберите отдельный образ с помощью Docker BuildKit.
+
+```bash
+docker build --target no-claude -t sbomfuzz:without-claude .
+```
+
+Эта сборка не скачивает Claude Code и не требует токена. Команды `generate` и `run` в ней недоступны.
+Обычная сборка без `--target` сохраняет прежнее поведение. Инструкции ниже относятся к полному образу.
+
 ### Токен подписки Claude (Pro, Max, Team, Enterprise)
 
 Создайте токен один раз. Claude Code уже есть внутри образа:
