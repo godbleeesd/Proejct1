@@ -1,17 +1,15 @@
 # syntax=docker/dockerfile:1
-FROM ubuntu:24.04
+FROM ubuntu:24.04 AS no-claude
 
 ARG JAZZER_VERSION=0.30.0
 ARG ATHERIS_VERSION=3.1.0
-ARG CLAUDE_CODE_VERSION=2.1.295
 ARG TARGETARCH
 
 ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PATH=/opt/venv/bin:/opt/jazzer:/root/.local/bin:$PATH \
-    JAZZER_JAR=/opt/jazzer/jazzer_standalone.jar \
-    DISABLE_AUTOUPDATER=1
+    PATH=/opt/venv/bin:/opt/jazzer:$PATH \
+    JAZZER_JAR=/opt/jazzer/jazzer_standalone.jar
 
 # Toolchains: Python + Atheris, clang/libFuzzer + sanitizers, JDK + Maven + Jazzer,
 # and the usual build systems for compiling C/C++ components from source.
@@ -35,11 +33,6 @@ RUN case "${TARGETARCH:-amd64}" in \
         | tar -xz -C /opt/jazzer \
     && test -x /opt/jazzer/jazzer && test -f "$JAZZER_JAR"
 
-# Claude Code CLI for the subscription backend. Installed under /root, which the
-# sandbox user cannot read.
-RUN curl -fsSL https://claude.ai/install.sh | bash -s "${CLAUDE_CODE_VERSION}" \
-    && claude --version
-
 RUN python3 -m venv /opt/venv \
     && pip install --no-cache-dir "atheris==${ATHERIS_VERSION}"
 
@@ -59,3 +52,14 @@ RUN pip install --no-cache-dir .
 WORKDIR /data
 ENTRYPOINT ["sbomfuzz"]
 CMD ["--help"]
+
+FROM no-claude AS full
+ARG CLAUDE_CODE_VERSION=2.1.295
+ENV PATH=/root/.local/bin:$PATH DISABLE_AUTOUPDATER=1
+# Claude Code CLI for the subscription backend. Installed under /root, which the
+# sandbox user cannot read.
+RUN curl -fsSL https://claude.ai/install.sh | bash -s "${CLAUDE_CODE_VERSION}" \
+    && claude --version
+
+# standard is the default. BuildKit skips the unrelated full stage.
+FROM no-claude AS standard

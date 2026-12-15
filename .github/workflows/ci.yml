@@ -20,5 +20,9 @@ jobs:
           docker run --rm -v "$PWD:/src" -w /src --entrypoint sh sbomfuzz:ci
           -c "pip install --quiet pytest && pytest -v -p no:cacheprovider"
 
-      - name: CLI smoke test
-        run: docker run --rm -v "$PWD/examples:/examples:ro" sbomfuzz:ci list /examples/sample-bom.json
+      - name: Check the default image offline
+        run: >
+          docker run --rm --network none
+          -v "$PWD/examples:/examples:ro"
+          -v "$PWD/tests/check_default_image.py:/check.py:ro"
+          --entrypoint python sbomfuzz:ci /check.py

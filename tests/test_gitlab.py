@@ -74,6 +74,15 @@ def test_parent_pipeline_matches_the_child():
         assert f"\n  {variable}: " in text, f"{variable} needs a default in the top-level variables"
 
 
+def test_default_image_does_not_trigger_claude_jobs():
+    parent = (ROOT / ".gitlab-ci.yml").read_text()
+    defaults = parent.split("\nvariables:\n", 1)[1].split("\nstages:", 1)[0]
+    assert '  SBOMFUZZ_FULL_IMAGE: ""' in defaults
+    job = parent.split("\nfuzzing:\n", 1)[1]
+    assert "  rules:\n    - if: '$SBOMFUZZ_FULL_IMAGE && $CLAUDE_CODE_OAUTH_TOKEN'" in job
+    assert "    SBOMFUZZ_IMAGE: $SBOMFUZZ_FULL_IMAGE" in job
+
+
 def test_no_variable_refers_to_itself():
     """`NAME: $NAME` reaches jobs as the literal text "$NAME" (found in the first real run:
     `sbomfuzz: error: unrecognized arguments: $GENERATE_ARGS`)."""

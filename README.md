@@ -1,7 +1,34 @@
-# Proejct1 — sbomfuzz
+# sbomfuzz
 
-**sbomfuzz** проводит фаззинг-тестирование компонентов из SBOM. Обёртки пишет Claude, фаззит программа.
-Вы передаёте SBOM в формате CycloneDX, и для каждого компонента выполняются шаги:
+**sbomfuzz** читает перечни компонентов CycloneDX, формирует планы и отчёты, поддерживает сборку под Svace.
+Стандартный образ работает без Claude Code и токенов. Для Svace нужен отдельный лицензированный дистрибутив.
+
+## Как начать
+
+В каталоге проекта соберите образ с Docker BuildKit. Стандартная цель `standard` и прежняя
+`--target no-claude` дают одинаковый образ. Для сборки нужны сетевые загрузки зависимостей.
+
+```bash
+docker build -t sbomfuzz .
+```
+
+Следующий пример работает без сети. Файлы плана и отчёта сохраняются в каталоге `results`.
+
+```bash
+docker run --rm --network none -v "$PWD:/data" sbomfuzz list examples/sample-bom.json
+docker run --rm --network none -v "$PWD:/data" sbomfuzz plan examples/sample-bom.json -o results/plan.json
+docker run --rm --network none -v "$PWD:/data" sbomfuzz report results/plan.json -o results/report
+```
+
+В примере четыре компонента попадают в план, один пропускается. Без готовых комплектов в
+`report.md` и `report.json` будут четыре статуса `missing` и один `skipped`. Такой отчёт
+показывает, какие данные отсутствуют. Он не подтверждает, что компоненты проверены.
+
+## Полный образ
+
+Только команды `generate` и `run` требуют Claude Code. В стандартном образе они завершаются
+с кодом 1 до запроса токена. Цель `full` сохранена для совместимости. Ниже описана работа
+полного конвейера при наличии Claude Code.
 
 1. **Загрузка.** Компонент скачивается нужной версии: из PyPI, из Maven Central или исходники C/C++.
 2. **Обёртки.** Claude по вашей подписке (через Claude Code) изучает API и пишет до 3 фаззинг-обёрток,
@@ -27,26 +54,12 @@
 
 Компоненты других экосистем (npm, Go и т. д.) попадают в отчёт со статусом `skipped`.
 
-## Как начать
-
-```bash
-git clone https://github.com/godbleeesd/Proejct1.git
-cd Proejct1
-docker build -t sbomfuzz .
-```
-
-Посмотреть, какие компоненты SBOM можно фаззить (вход в Claude не нужен):
-
-```bash
-docker run --rm -v "$PWD:/data" sbomfuzz list examples/sample-bom.json
-```
-
 ### Токен подписки Claude (Pro, Max, Team, Enterprise)
 
-Создайте токен один раз. Claude Code уже есть внутри образа:
+Следующие примеры используют отдельный полный образ с тегом `sbomfuzz:full`.
 
 ```bash
-docker run -it --rm --entrypoint claude sbomfuzz setup-token
+docker run -it --rm --entrypoint claude sbomfuzz:full setup-token
 ```
 
 Откройте ссылку из терминала в браузере, подтвердите вход и вставьте полученный код. Токен действует год,
@@ -55,7 +68,7 @@ docker run -it --rm --entrypoint claude sbomfuzz setup-token
 ### Запуск
 
 ```bash
-docker run --rm -e CLAUDE_CODE_OAUTH_TOKEN -v "$PWD:/data" sbomfuzz run examples/sample-bom.json --out results
+docker run --rm -e CLAUDE_CODE_OAUTH_TOKEN -v "$PWD:/data" sbomfuzz:full run examples/sample-bom.json --out results
 ```
 
 Отчёт появится в `results/report.md`. В `results/` также лежат:
@@ -96,30 +109,25 @@ docker run --rm -e CLAUDE_CODE_OAUTH_TOKEN -v "$PWD:/data" sbomfuzz run examples
 
 ## GitLab CI
 
-Готовый пайплайн — [.gitlab-ci.yml](.gitlab-ci.yml). Он выдаёт два результата: статику и фаззинг.
+В [.gitlab-ci.yml](.gitlab-ci.yml) задача `build-image` собирает стандартный образ.
+Задача `plan` сохраняет `plan.json` и описание дочернего пайплайна. Svace выполняется отдельно.
+Для обеих задач токен Claude не нужен.
 
-```
-build-image ──► plan ──┬──► svace ───────────────────────► svace-results/   (результат 1: статика)
-                       │
-                       └──► fuzzing (дочерний пайплайн)
-                              generate:<компонент>  🤖 Claude пишет обёртки, по задаче на компонент
-                              fuzz:<компонент> 1/3, 2/3, 3/3   по задаче на обёртку, параллельно
-                              report ────────────────────► fuzz-report/      (результат 2: фаззинг)
-```
+Дочерний пайплайн по умолчанию отключён. Если отсутствует хотя бы одна из переменных
+`SBOMFUZZ_FULL_IMAGE` (отдельный полный образ) и `CLAUDE_CODE_OAUTH_TOKEN`, GitLab пропускает
+задачу `fuzzing`. Стандартный образ не содержит Claude Code.
 
-Задача `plan` сама генерирует дочерний пайплайн (`sbomfuzz plan --gitlab-ci child-pipeline.yml`), поэтому число
-задач подстраивается под SBOM.
+Для стандартной конфигурации нужны следующие исполнители.
 
-Что настроить в проекте GitLab:
-1. **Переменная `CLAUDE_CODE_OAUTH_TOKEN`** (Settings → CI/CD → Variables): токен подписки, Masked и Protected.
-   Защищённые переменные доступны только в защищённых ветках, поэтому запускайте пайплайн из них.
-2. **Runner для Svace** с тегом `svace`, у которого дистрибутив Svace смонтирован в `/opt/svace`
+1. **Runner для Svace** с тегом `svace`, у которого дистрибутив Svace смонтирован в `/opt/svace`
    (в `config.toml` раннера: `volumes = ["/путь/к/svace:/opt/svace:ro"]`). Без Svace поставьте `SVACE_ENABLED: "false"`.
-3. **Runner с Docker-in-Docker** (privileged) для задачи `build-image`, которая собирает образ в реестр проекта.
+2. **Runner с Docker-in-Docker** (privileged) для задачи `build-image`, которая собирает образ в реестр проекта.
    Она запускается при `git push`, меняющем код, или при любом запуске с `BUILD_IMAGE=true`.
 
 Свой SBOM: положите файл в репозиторий и укажите его в переменной `SBOM`, либо при ручном запуске
 (CI/CD → Run pipeline) передайте переменную `SBOM` типа File.
+
+### Дополнительный дочерний пайплайн
 
 Обёртки кэшируются между запусками пайплайна (GitLab cache задач `generate`, ключ — компонент с версией): Claude
 пишет обёртки для каждой версии компонента один раз. Кэш хранится на runner'е; чтобы он был общим для нескольких
@@ -230,7 +238,13 @@ tests/           unit-тесты и интеграционные тесты с �
 
 ## Разработка
 
-Тесты запускаются внутри образа (так же, как в CI):
+Проверка установленного CLI в стандартном образе без сети и без токена:
+
+```bash
+docker run --rm --network none -v "$PWD/examples:/examples:ro" -v "$PWD/tests/check_default_image.py:/check.py:ro" --entrypoint python sbomfuzz /check.py
+```
+
+Для полной тестовой выборки нужен доступ к внешним источникам пакетов. Тесты используют имитации Claude и Svace.
 
 ```bash
 docker run --rm -v "$PWD:/src" -w /src --entrypoint sh sbomfuzz -c "pip install -q pytest && pytest -v"
