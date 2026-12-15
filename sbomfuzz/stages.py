@@ -26,7 +26,6 @@ from pathlib import Path
 from . import report as report_md
 from . import sandbox
 from .campaign import run_campaign
-from .claude_code import ClaudeCodeAuthError, HarnessGenerator
 from .ecosystems import ECOSYSTEMS
 from .fetch import FetchError, fetch
 from .prompts import AgentConfig
@@ -98,6 +97,8 @@ def generate(c: Component, agent: AgentConfig, out_root: Path, workdir: Path, ke
     Bundle statuses: ready (harnesses accepted), no_harness, incomplete, usage_limit, fetch_failed, error.
     Bad credentials raise ClaudeCodeAuthError: no other component can succeed either.
     """
+    from .claude_code import ClaudeCodeAuthError, HarnessGenerator
+
     out_root, workdir = out_root.resolve(), workdir.resolve()
     out = out_root / c.slug
     shutil.rmtree(out, ignore_errors=True)  # never mix in files from an earlier run

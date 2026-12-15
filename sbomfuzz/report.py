@@ -68,12 +68,19 @@ def render_markdown(meta: dict, results: list[ComponentResult], total: Usage) ->
         "",
         f"- SBOM: `{meta['sbom']}`",
         f"- Started: {meta['started']}, finished: {meta['finished']}",
-        f"- Harnesses by Claude Code, model `{meta['model']}` (effort {meta['effort']}); "
-        f"fuzzing {meta['fuzz_seconds_per_harness']}s per harness",
         f"- Components: {len(results)}, fuzzed: {sum(r.status == 'completed' for r in results)}, "
         f"unique crashes: {len(crashes)}",
-        f"- Tokens: {total.input_tokens + total.cache_read_tokens + total.cache_write_tokens:,} in, "
-        f"{total.output_tokens:,} out (API-equivalent {cost}, covered by the subscription)",
+    ]
+    if meta["model"] == "-":
+        out.append("- No generation results available.")
+    else:
+        out.extend([
+            f"- Harnesses by Claude Code, model `{meta['model']}` (effort {meta['effort']}); "
+            f"fuzzing {meta['fuzz_seconds_per_harness']}s per harness",
+            f"- Tokens: {total.input_tokens + total.cache_read_tokens + total.cache_write_tokens:,} in, "
+            f"{total.output_tokens:,} out (API-equivalent {cost}, covered by the subscription)",
+        ])
+    out += [
         "",
         "Crashes are raw fuzzer findings grouped by error type and location. They have not been "
         "triaged: some may come from harness mistakes rather than bugs in the component.",

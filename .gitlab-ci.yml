@@ -1,4 +1,4 @@
-# SBOM -> two results: static analysis (Svace) and fuzzing.
+# SBOM plan and Svace by default. The child pipeline needs a separate image and credentials.
 #
 #   build-image  builds the sbomfuzz image into the project's registry (pushes that change the code, or BUILD_IMAGE=true)
 #   plan      parses the SBOM: plan.json + the child pipeline for the fuzzing jobs
@@ -19,6 +19,7 @@
 variables:
   SBOM: examples/test-bom.json
   SBOMFUZZ_IMAGE: $CI_REGISTRY_IMAGE/sbomfuzz:latest
+  SBOMFUZZ_FULL_IMAGE: ""  # Leave empty for standalone jobs only.
   FUZZ_SECONDS: "600"          # fuzzing time per harness
   MAX_HARNESSES: "3"           # harnesses per component = parallel fuzz jobs per component
   SVACE_ENABLED: "true"
@@ -86,6 +87,8 @@ svace:
     - if: $SVACE_ENABLED == "true"
 
 fuzzing:
+  rules:
+    - if: '$SBOMFUZZ_FULL_IMAGE && $CLAUDE_CODE_OAUTH_TOKEN'
   stage: analyze
   needs: [plan]
   trigger:
@@ -100,4 +103,5 @@ fuzzing:
       yaml_variables: true
       pipeline_variables: true
   variables:
+    SBOMFUZZ_IMAGE: $SBOMFUZZ_FULL_IMAGE
     PARENT_PIPELINE_ID: $CI_PIPELINE_ID

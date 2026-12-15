@@ -60,3 +60,6 @@ ENV PATH=/root/.local/bin:$PATH DISABLE_AUTOUPDATER=1
 # sandbox user cannot read.
 RUN curl -fsSL https://claude.ai/install.sh | bash -s "${CLAUDE_CODE_VERSION}" \
     && claude --version
+
+# standard is the default. BuildKit skips the unrelated full stage.
+FROM no-claude AS standard

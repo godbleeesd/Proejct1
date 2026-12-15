@@ -10,6 +10,7 @@ import argparse
 import json
 import logging
 import os
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -63,7 +64,7 @@ def _fuzz_args(p: argparse.ArgumentParser) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="sbomfuzz",
-        description="SBOM components -> static analysis under Svace and fuzzing with harnesses written by Claude.",
+        description="Process CycloneDX SBOMs, run controlled builds under Svace and report results.",
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     parser.add_argument("-v", "--verbose", action="store_true", help="debug logging")
@@ -118,7 +119,7 @@ def main(argv: list[str] | None = None) -> int:
     p_rep.add_argument("--fail-on-crash", action="store_true",
                        help=f"exit with code {EXIT_CRASHES} if any crash is found")
 
-    p_run = sub.add_parser("run", help="all fuzzing stages in one go: plan, generate, fuzz, report")
+    p_run = sub.add_parser("run", help="plan, generate, fuzz and report (requires Claude Code)")
     p_run.add_argument("sbom", type=Path)
     p_run.add_argument("-o", "--out", type=Path, default=Path("sbomfuzz-results"),
                        help="output directory: plan.json, bundles/, fuzz/, report.md, report.json")
@@ -186,7 +187,13 @@ def _agent_config(args) -> AgentConfig:
 
 
 def _check_claude() -> bool:
+    from .claude_code import CLAUDE_CMD
     from .sandbox import sandbox_active
+
+    if not CLAUDE_CMD or not shutil.which(CLAUDE_CMD[0]):
+        print("error: Claude Code CLI not found. The default image does not support generate or run.",
+              file=sys.stderr)
+        return False
 
     if not os.environ.get("CLAUDE_CODE_OAUTH_TOKEN"):
         print("error: set CLAUDE_CODE_OAUTH_TOKEN to your Claude subscription token "
@@ -319,8 +326,6 @@ def _run(args) -> int:
 
 
 def _svace(args) -> int:
-    import shutil
-
     from .sandbox import sandbox_active
     from .svace import SVACE_BIN, BuildConfig, run
 
