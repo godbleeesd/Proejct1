@@ -79,7 +79,7 @@ def test_default_image_does_not_trigger_claude_jobs():
     defaults = parent.split("\nvariables:\n", 1)[1].split("\nstages:", 1)[0]
     assert '  SBOMFUZZ_FULL_IMAGE: ""' in defaults
     job = parent.split("\nfuzzing:\n", 1)[1]
-    assert "  rules:\n    - if: '$SBOMFUZZ_FULL_IMAGE && $CLAUDE_CODE_OAUTH_TOKEN'" in job
+    assert "    - if: '$SBOMFUZZ_FULL_IMAGE && $CLAUDE_CODE_OAUTH_TOKEN'" in job
     assert "    SBOMFUZZ_IMAGE: $SBOMFUZZ_FULL_IMAGE" in job
 
 

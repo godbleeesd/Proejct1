@@ -50,6 +50,8 @@ build-image:
     - docker build -t "$SBOMFUZZ_IMAGE" .
     - docker push "$SBOMFUZZ_IMAGE"
   rules:
+    - if: '$REGISTRY_CHECK == "true"'
+      when: never
     - if: $BUILD_IMAGE == "true"
     # `changes` only on pushes: GitLab treats it as always true for pipelines run by hand,
     # by schedule or by trigger, which would rebuild the image on every such run.
@@ -57,6 +59,10 @@ build-image:
       changes: [Dockerfile, pyproject.toml, "sbomfuzz/**/*"]
 
 plan:
+  rules:
+    - if: '$REGISTRY_CHECK == "true"'
+      when: never
+    - when: on_success
   extends: .sbomfuzz
   stage: plan
   needs:
@@ -84,10 +90,14 @@ svace:
     paths: [svace-results/]
     expire_in: 30 days
   rules:
+    - if: '$REGISTRY_CHECK == "true"'
+      when: never
     - if: $SVACE_ENABLED == "true"
 
 fuzzing:
   rules:
+    - if: '$REGISTRY_CHECK == "true"'
+      when: never
     - if: '$SBOMFUZZ_FULL_IMAGE && $CLAUDE_CODE_OAUTH_TOKEN'
   stage: analyze
   needs: [plan]
@@ -105,3 +115,34 @@ fuzzing:
   variables:
     SBOMFUZZ_IMAGE: $SBOMFUZZ_FULL_IMAGE
     PARENT_PIPELINE_ID: $CI_PIPELINE_ID
+
+registry-check-build:
+  stage: build
+  image:
+    name: ghcr.io/osscontainertools/kaniko:v1.29.3-debug@sha256:b9229ece04c20943b9e18b01d7d9872ad65dcc633681a5109022f65b545c02a9
+    entrypoint: [""]
+  rules:
+    - if: '$REGISTRY_CHECK == "true"'
+  script:
+    - |
+      test "$CI_REGISTRY" = "gitlab:5050"
+      test -n "$CI_REGISTRY_USER" && test -n "$CI_REGISTRY_PASSWORD"
+      umask 077
+      mkdir -p /kaniko/.docker
+      auth=$(printf '%s:%s' "$CI_REGISTRY_USER" "$CI_REGISTRY_PASSWORD" | base64 | tr -d '\n')
+      printf '{"auths":{"gitlab:5050":{"auth":"%s"}}}\n' "$auth" > /kaniko/.docker/config.json
+      /kaniko/executor --context "$CI_PROJECT_DIR" --dockerfile "$CI_PROJECT_DIR/Dockerfile" \
+        --target standard --insecure-registry gitlab:5050 \
+        --destination "$CI_REGISTRY_IMAGE/sbomfuzz:registry-check-$CI_COMMIT_SHA" \
+        --digest-file "$CI_PROJECT_DIR/registry-image.digest"
+  artifacts:
+    paths: [registry-image.digest]
+
+registry-check-verify:
+  stage: analyze
+  image: python:3.12-slim
+  needs: [registry-check-build]
+  rules:
+    - if: '$REGISTRY_CHECK == "true"'
+  script:
+    - python tests/check_registry_image.py
